@@ -1,10 +1,11 @@
-"""Deleted words -> cut ranges -> rendered audio.
+"""Deleted words -> cut ranges -> rendered audio (and video, if the file has it).
 
 All cut decisions live here. The editor only sends the indices of deleted words, so preview
 and export can never disagree about what gets removed.
 """
 
 import bisect
+import mimetypes
 import os
 import re
 import subprocess
@@ -149,6 +150,20 @@ def probe_duration(path):
     return float(out.stdout.strip())
 
 
+def video_fps(path):
+    """Frame rate of `path`'s video stream, or None if it has none. `V` skips cover art,
+    which mp3s often carry."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "V", "-show_entries",
+         "stream=avg_frame_rate", "-of", "csv=p=0", path],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    if not out or out[0] == "0/0":
+        return None
+    num, den = map(int, out[0].split("/"))
+    return num / den
+
+
 def _allow_open_files(n):
     """ffmpeg opens the source once per kept range; macOS shells default to 256 open files."""
     try:
@@ -169,26 +184,40 @@ def render(src, dst, keep, fade=FADE):
     to every branch: 72 s for a 57-minute episode with 93 ranges, against 17 s this way and a
     15 s floor for re-encoding the mp3 with no cuts at all.)
 
-    The output format follows dst's extension. Needs ffmpeg 7 or newer (the graph is passed
+    Video is cut at the same points, without fades (a jump cut), unless dst is an audio
+    format. The output format follows dst's extension. Needs ffmpeg 7 or newer (the graph is passed
     as a file with `-/filter_complex`, so hundreds of cuts don't hit argument-length limits).
     """
+    fps = None if (mimetypes.guess_type(dst)[0] or "").startswith("audio/") else video_fps(src)
+    if fps:
+        # Video pieces are whole frames. Cut on frame boundaries, or each piece rounds up by up
+        # to a frame and the audio is padded to match: 39.6 s instead of 36.3 s for 110 cuts.
+        # ponytail: assumes a constant frame rate; variable-rate phone video can still be off
+        # by a frame per cut.
+        keep = [(round(a * fps) / fps, round(b * fps) / fps) for a, b in keep]
     keep = [(a, b) for a, b in keep if b - a >= 2 * fade]
     if not keep:
         raise ValueError("nothing left to export: every word is deleted")
+    video = fps is not None
     args, parts, labels = ["ffmpeg", "-v", "error", "-y"], [], []
     for k, (a, b) in enumerate(keep):
         d = b - a
         args += ["-ss", f"{a:.3f}", "-t", f"{d:.3f}", "-i", src]
         parts.append(f"[{k}:a]afade=t=in:d={fade},afade=t=out:st={d - fade:.3f}:d={fade}[a{k}]")
-        labels.append(f"[a{k}]")
-    graph = ";".join(parts) + f";{''.join(labels)}concat=n={len(labels)}:v=0:a=1[out]"
+        if video:
+            parts.append(f"[{k}:v]setpts=PTS-STARTPTS[v{k}]")
+        labels.append(f"[v{k}][a{k}]" if video else f"[a{k}]")
+    v = int(video)
+    outs = "[vout][out]" if video else "[out]"
+    graph = ";".join(parts) + f";{''.join(labels)}concat=n={len(labels)}:v={v}:a=1{outs}"
     _allow_open_files(len(keep) + 64)
 
     with tempfile.NamedTemporaryFile("w", suffix=".ffgraph", delete=False) as f:
         f.write(graph)
     try:
         r = subprocess.run(
-            args + ["-/filter_complex", f.name, "-map", "[out]", dst],
+            args + ["-/filter_complex", f.name]
+            + (["-map", "[vout]"] if video else []) + ["-map", "[out]", dst],
             capture_output=True, text=True,
         )
     finally:

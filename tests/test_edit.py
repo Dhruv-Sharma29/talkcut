@@ -7,6 +7,7 @@ import numpy as np
 
 from talkcut.edit import (
     find_fillers, keep_ranges, plan_cuts, probe_duration, render, snap_to_silence,
+    video_fps,
 )
 
 
@@ -107,3 +108,29 @@ def test_render_handles_more_ranges_than_the_default_open_file_limit(tmp_path):
     keep = [(k * 0.1, k * 0.1 + 0.05) for k in range(300)]
     render(str(src), str(dst), keep)
     assert probe_duration(str(dst)) == pytest.approx(15.0, abs=0.05)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_video_is_cut_with_the_audio(tmp_path):
+    src = tmp_path / "clip.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:d=4",
+         "-f", "lavfi", "-i", "sine=f=440:d=4", "-shortest", "-pix_fmt", "yuv420p", str(src)],
+        check=True,
+    )
+    # Edges between frames (25 fps: every 0.04 s) move to the nearest frame, so the video
+    # isn't rounded up per piece and padded.
+    render(str(src), str(tmp_path / "out.mp4"), [(0.0, 1.01), (2.0, 2.99)])
+    streams = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "csv=p=0",
+         str(tmp_path / "out.mp4")],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    kinds = {line.split(",")[0]: float(line.split(",")[1]) for line in streams}
+    assert set(kinds) == {"video", "audio"}
+    assert kinds["video"] == pytest.approx(2.0, abs=0.05)
+    assert kinds["audio"] == pytest.approx(2.0, abs=0.05)
+
+    # Asking for an audio file from a video keeps just the sound.
+    render(str(src), str(tmp_path / "out.m4a"), [(0.0, 1.0)])
+    assert not video_fps(str(tmp_path / "out.m4a"))

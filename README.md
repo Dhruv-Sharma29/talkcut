@@ -3,8 +3,8 @@
 [![CI](https://github.com/Dhruv-Sharma29/talkcut/actions/workflows/ci.yml/badge.svg)](https://github.com/Dhruv-Sharma29/talkcut/actions/workflows/ci.yml)
 
 Edit spoken audio by editing its transcript. Transcription runs locally with Whisper; deleting a
-word in the text deletes that stretch of audio. Nothing is uploaded, and the source file is never
-modified.
+word in the text deletes that stretch of audio. Video files work too: the picture is cut at the
+same points. Nothing is uploaded, and the source file is never modified.
 
 ![Selecting a sentence and pressing Delete, then Delete fillers, then playback skipping the cuts](docs/demo.gif)
 
@@ -55,7 +55,7 @@ uv sync
 uv run talkcut episode.mp3                                   # opens the editor in your browser
 uv run talkcut episode.mp3 --remove-fillers -o clean.mp3     # no editor: cut um/uh/hmm and export
 uv run talkcut episode.mp3 --model small                     # slower, more accurate transcript
-uv run pytest                                                # 20 tests: cut planning, snapping, render, server, gap repair
+uv run pytest                                                # 21 tests: cut planning, snapping, render, video, server, gap repair
 uv run python bench/real_clip.py episode.mp3 --start 600     # filler count and cut damage on a real clip
 uv run python bench/stability.py episode.mp3 --start 600     # which fillers survive inaudible changes
 uv run --with "ctranslate2>=4.9" python bench/device.py episode.mp3 --start 600  # CPU vs Apple GPU
@@ -208,7 +208,10 @@ bring back more than 0.1 s of a deleted word. Both cases are unit tests.
 - **Background tabs preview less precisely.** Browsers pause the per-frame loop in hidden tabs, so
   skipping falls back to `timeupdate` (about 4 times a second) and up to ~250 ms of cut audio can
   leak into the preview. Export is unaffected.
-- **Audio only.** Video is M4.
+- **Video cuts are jump cuts on frame boundaries.** Cut points move to the nearest frame (at most
+  half a frame, 17 ms at 30 fps) so picture and sound stay the same length; without that, 110 cuts
+  made a test video 3.3 s too long. Variable-frame-rate video (common from phones) can still be off
+  by up to a frame per cut **[verify]**. Video is re-encoded with ffmpeg's defaults.
 - **Tested at one hour, not beyond.** A two-hour episode, or thousands of cuts, hasn't been tried.
   Transcription memory peaked at 3.6 GB for one hour.
 

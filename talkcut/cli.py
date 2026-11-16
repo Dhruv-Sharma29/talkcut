@@ -15,7 +15,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="talkcut", description="Edit spoken audio by editing its transcript."
     )
-    ap.add_argument("media", help="audio file to edit (never modified)")
+    ap.add_argument("media", help="audio or video file to edit (never modified)")
     ap.add_argument("--model", default="base",
                     help="Whisper model: tiny, base, small, medium, large-v3 (default: base)")
     ap.add_argument("--remove-fillers", action="store_true",

@@ -113,6 +113,13 @@ calling ffmpeg. `uv run` raises it on its own, which hides the problem in develo
 shorten the output by the overlap. Whether fades are enough to make joints inaudible is the M3
 listening test.
 
+Video goes through the same graph: each input's video is cut with its audio and `concat` joins
+both. A video piece is a whole number of frames, so a range that doesn't start and end on a frame
+grows to the next frame and `concat` pads the audio to match. Over 110 cuts that made a test video
+3.3 s longer than planned. When the source has video, `render` first moves every edge to the
+nearest frame. Pictures get no fade: a jump cut. Exporting to an audio extension drops the video,
+and cover art in an mp3 isn't treated as video.
+
 ## Preview
 
 The browser plays the original file and jumps over cuts. A `requestAnimationFrame` loop checks the

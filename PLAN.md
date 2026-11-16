@@ -67,7 +67,9 @@ talkcut/
 - [ ] Optional pause shortening (cap silences at N ms).
 
 ### M4 — Video and hand-off
-- [ ] Cut video with the same plan.
+- [x] Cut video with the same plan. *Cut points snap to frames: without it every piece rounded
+      up to whole frames and 110 cuts made a test video 3.3 s too long. The editor shows the
+      picture.*
 - [ ] Export an edit list (EDL or FCPXML) instead of rendering.
 - [x] Install with one command: `uv tool install git+https://github.com/Dhruv-Sharma29/talkcut`
       (checked from a clean tool dir). PyPI and Homebrew later.

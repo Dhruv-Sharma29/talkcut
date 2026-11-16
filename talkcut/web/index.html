@@ -25,7 +25,9 @@
   h1 { font-size: 1rem; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .stats { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
   .spacer { flex: 1; }
-  audio { width: 100%; max-width: 48rem; display: block; margin: 10px auto 0; height: 36px; }
+  video { width: 100%; max-width: 48rem; display: block; margin: 10px auto 0; height: 36px;
+          background: transparent; }
+  video.picture { height: auto; max-height: 30vh; background: #000; }
   button { font: inherit; font-size: .9rem; padding: 6px 12px; border-radius: 6px;
            border: 1px solid var(--line); background: transparent; color: var(--fg);
            cursor: pointer; }
@@ -58,7 +60,8 @@
     <button id="undo" disabled>Undo</button>
     <button id="export" class="primary" disabled>Export</button>
   </div>
-  <audio id="audio" controls preload="auto" src="/media"></audio>
+  <!-- <video> plays audio-only files too; it only takes room once there's a picture. -->
+  <video id="audio" controls preload="auto" playsinline src="/media"></video>
 </header>
 <main>
   <p id="status" role="status">Loading…</p>
@@ -182,7 +185,7 @@ text.addEventListener("click", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("button, audio")) return;
+  if (e.target.closest("button, video")) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); toggleSelection(); }
   else if (e.key === " ") { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); }
   else if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); undo(); }
@@ -223,6 +226,7 @@ function skipCut() {
   if (cut && !audio.paused) audio.currentTime = cut[1];
 }
 audio.addEventListener("timeupdate", skipCut);
+audio.addEventListener("loadedmetadata", () => audio.classList.toggle("picture", audio.videoHeight > 0));
 
 let now = -1;
 function tick() {
