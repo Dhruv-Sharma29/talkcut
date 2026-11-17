@@ -10,7 +10,7 @@ Brief: [SPEC.md](SPEC.md). Question:
 | Milestone | State |
 | --- | --- |
 | M1 core loop | **Done.** Transcribe, edit, preview, export, headless filler removal, snapping to pauses; checked on a real 59-min podcast |
-| M2 long episodes | **Mostly done.** 59 min: transcribe 153 s, editor responsive at 10,755 words, export 16.8 s. Other model sizes not timed |
+| M2 long episodes | **Mostly done.** 59 min: transcribe 153 s, editor responsive at 10,755 words, export 18–19 s. Other model sizes not timed |
 | M3 edit quality | **Started.** Hotwords: 3 → 17 fillers on a 5-min excerpt; cut-neighbour check 31/34 snapped vs 28/34 unsnapped; detection deterministic but window-sensitive (8 of 21 spots stable). No labelled ground truth yet |
 | M4 video and hand-off | Not started |
 
@@ -48,7 +48,9 @@ talkcut/
       words of speech every run. *Staying on CPU; re-check when MPS leaves experimental.*
 - [x] Transcription progress in the UI instead of a blocking request (background thread + polling).
 - [x] Editor stays responsive with ~10k words. *Selection was 4.2 s for 2,000 words; now 0.2 ms.*
-- [x] Export an hour with ~100 cuts: 16.8 s. *Was 72 s; one seeked input per range.*
+- [x] Export an hour with ~100 cuts: 18–19 s. *Was 72 s; one seeked input per range.*
+- [x] Export at the source's bit rate. *ffmpeg's defaults made a 256 kb/s mp3 into 64 kb/s
+      (mono) or 128 kb/s (stereo), and raised a 96 kb/s one to 128 kb/s.*
 
 ### M3 — Edit quality
 - [x] Filler counts: plain 0, initial prompt 3, hotwords 17 on the same 5-min excerpt.

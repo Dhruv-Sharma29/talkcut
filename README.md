@@ -55,7 +55,7 @@ uv sync
 uv run talkcut episode.mp3                                   # opens the editor in your browser
 uv run talkcut episode.mp3 --remove-fillers -o clean.mp3     # no editor: cut um/uh/hmm and export
 uv run talkcut episode.mp3 --model small                     # slower, more accurate transcript
-uv run pytest                                                # 21 tests: cut planning, snapping, render, video, server, gap repair
+uv run pytest                                                # 22 tests: cut planning, snapping, render, video, server, gap repair
 uv run python bench/real_clip.py episode.mp3 --start 600     # filler count and cut damage on a real clip
 uv run python bench/stability.py episode.mp3 --start 600     # which fillers survive inaudible changes
 uv run --with "ctranslate2>=4.9" python bench/device.py episode.mp3 --start 600  # CPU vs Apple GPU
@@ -149,9 +149,12 @@ model (`tests/test_transcribe.py`).
 | Load and render the transcript | 32 ms fetch (474 KB), 76 ms render | (unchanged) |
 | Delete fillers: save, re-plan, snap | 52 ms round trip | (unchanged) |
 | Select 2,000 words | **4,178 ms** | **0.2 ms** |
-| Export 57 min of mp3 | **71.9 s** | **16.8 s** (re-encoding with no cuts: 14.5 s) |
+| Export 57 min of mp3 | **71.9 s** | **18–19 s** (re-encoding with no cuts: 14.5 s) |
 
 Selection asked the browser about every word on the page; it now reads the selection's two ends.
+The export is at the source's bit rate (96 kb/s here). It first measured 16.8 s, at ffmpeg's
+default of 128 kb/s; matching the source gave 18.2 and 19.1 s on two runs (Apple M4,
+2026-11-17), with the transcript as it is after the skipped-speech repair (93 ranges).
 Export gave ffmpeg one filter branch per kept range on a single input, so every decoded frame
 went to every branch; each range is now its own seeked input. That needs one open file per
 range, so render raises the process limit (macOS shells default to 256, and ffmpeg failed at

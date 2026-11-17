@@ -107,7 +107,7 @@ a file (`-/filter_complex`, ffmpeg 7+) so hundreds of cuts don't hit argument-le
 
 The first version used one input and one `atrim` branch per range. ffmpeg then hands every
 decoded frame to every branch, so cost grows with ranges × duration: 72 s for a 57-minute export
-with 93 ranges, against 17 s now. One input per range means one open file per range, and macOS
+with 93 ranges, against 18 s now. One input per range means one open file per range, and macOS
 shells default to 256 open files; `render` raises the soft limit toward the hard limit before
 calling ffmpeg. `uv run` raises it on its own, which hides the problem in development. Fades rather than crossfades: simpler, and a crossfade would
 shorten the output by the overlap. Whether fades are enough to make joints inaudible is the M3
@@ -119,6 +119,12 @@ grows to the next frame and `concat` pads the audio to match. Over 110 cuts that
 3.3 s longer than planned. When the source has video, `render` first moves every edge to the
 nearest frame. Pictures get no fade: a jump cut. Exporting to an audio extension drops the video,
 and cover art in an mp3 isn't treated as video.
+
+The output is encoded at the source's bit rate (`-b:a`, `-b:v`, read with ffprobe). Left to its
+defaults, ffmpeg wrote 64 kb/s for a 256 kb/s mono mp3 and 128 kb/s for most other audio,
+whatever the source was. Audio is capped at 320 kb/s, the mp3 maximum, so a wav exported as mp3
+works. Containers that don't record a bit rate (mkv and webm often don't) still get ffmpeg's
+defaults.
 
 ## Preview
 

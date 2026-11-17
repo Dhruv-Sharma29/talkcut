@@ -6,7 +6,7 @@ import pytest
 import numpy as np
 
 from talkcut.edit import (
-    find_fillers, keep_ranges, plan_cuts, probe_duration, render, snap_to_silence,
+    bit_rate, find_fillers, keep_ranges, plan_cuts, probe_duration, render, snap_to_silence,
     video_fps,
 )
 
@@ -134,3 +134,15 @@ def test_video_is_cut_with_the_audio(tmp_path):
     # Asking for an audio file from a video keeps just the sound.
     render(str(src), str(tmp_path / "out.m4a"), [(0.0, 1.0)])
     assert not video_fps(str(tmp_path / "out.m4a"))
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_export_keeps_the_source_bit_rate(tmp_path):
+    # ffmpeg's own default made a 256 kb/s mono mp3 into 64 kb/s.
+    src, dst = tmp_path / "talk.mp3", tmp_path / "out.mp3"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=3", "-b:a", "256k", str(src)],
+        check=True,
+    )
+    render(str(src), str(dst), [(0.0, 1.0), (2.0, 3.0)])
+    assert bit_rate(str(dst), "a") == 256_000

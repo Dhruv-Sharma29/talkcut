@@ -164,6 +164,17 @@ def video_fps(path):
     return num / den
 
 
+def bit_rate(path, stream):
+    """Bit rate of the first `stream` ("a" or "V") in `path`, or None if the container
+    doesn't say (mkv and webm often don't)."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", f"{stream}:0", "-show_entries",
+         "stream=bit_rate", "-of", "csv=p=0", path],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    return int(out) if out.isdigit() else None
+
+
 def _allow_open_files(n):
     """ffmpeg opens the source once per kept range; macOS shells default to 256 open files."""
     try:
@@ -181,11 +192,12 @@ def render(src, dst, keep, fade=FADE):
 
     Each range is its own input, seeked with -ss/-t, so ffmpeg decodes every part of the file
     once. (One `atrim` branch per range on a single input made ffmpeg hand every decoded frame
-    to every branch: 72 s for a 57-minute episode with 93 ranges, against 17 s this way and a
+    to every branch: 72 s for a 57-minute episode with 93 ranges, against 18 s this way and a
     15 s floor for re-encoding the mp3 with no cuts at all.)
 
     Video is cut at the same points, without fades (a jump cut), unless dst is an audio
-    format. The output format follows dst's extension. Needs ffmpeg 7 or newer (the graph is passed
+    format. The output format follows dst's extension, at the source's bit rate (ffmpeg's
+    defaults turned a 256 kb/s mp3 into 64 kb/s). Needs ffmpeg 7 or newer (the graph is passed
     as a file with `-/filter_complex`, so hundreds of cuts don't hit argument-length limits).
     """
     fps = None if (mimetypes.guess_type(dst)[0] or "").startswith("audio/") else video_fps(src)
@@ -212,12 +224,20 @@ def render(src, dst, keep, fade=FADE):
     graph = ";".join(parts) + f";{''.join(labels)}concat=n={len(labels)}:v={v}:a=1{outs}"
     _allow_open_files(len(keep) + 64)
 
+    # Lossless outputs (wav, flac) ignore -b. 320 kb/s is the mp3 maximum; a wav source
+    # (706 or 1411 kb/s) exported as mp3 or m4a gets that.
+    quality = []
+    if a_rate := bit_rate(src, "a"):
+        quality += ["-b:a", str(min(a_rate, 320_000))]
+    if video and (v_rate := bit_rate(src, "V")):
+        quality += ["-b:v", str(v_rate)]
+
     with tempfile.NamedTemporaryFile("w", suffix=".ffgraph", delete=False) as f:
         f.write(graph)
     try:
         r = subprocess.run(
             args + ["-/filter_complex", f.name]
-            + (["-map", "[vout]"] if video else []) + ["-map", "[out]", dst],
+            + (["-map", "[vout]"] if video else []) + ["-map", "[out]"] + quality + [dst],
             capture_output=True, text=True,
         )
     finally:
