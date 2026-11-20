@@ -6,7 +6,7 @@ import pytest
 import numpy as np
 
 from talkcut.edit import (
-    bit_rate, cues, export, find_fillers, keep_ranges, plan_cuts, probe_duration, render, shifted, snap_to_silence, srt,
+    bit_rate, cues, export, final_cuts, find_fillers, keep_ranges, pause_cuts, plan_cuts, probe_duration, render, shifted, snap_to_silence, srt,
     video_fps,
 )
 
@@ -184,3 +184,31 @@ def test_export_writes_matching_subtitles_and_transcript(tmp_path):
     export(project, str(src), str(tmp_path / "talk.edited.wav"))
     assert (tmp_path / "talk.edited.txt").read_text() == "So, hi.\n"
     assert "So, hi." in (tmp_path / "talk.edited.srt").read_text()
+
+
+def test_long_pauses_shrink_to_the_cap_and_short_ones_stay():
+    words = [w("a", 0.5, 1.0), w("b", 3.0, 3.5), w("c", 3.8, 4.0)]
+    # 2 s pause -> 0.7 s (0.35 each side); 0.3 s pause untouched; 0.5 s of lead-in and 1 s of
+    # tail -> 0.35 s each.
+    assert pause_cuts(words, [], 5.0, 0.7) == [(0.0, 0.15), (1.35, 2.65), (4.35, 5.0)]
+
+
+def test_pauses_next_to_deleted_words_are_left_to_the_deletion():
+    words = [w("a", 0.0, 0.5), w("um", 1.5, 1.7), w("b", 3.0, 3.5)]
+    assert pause_cuts(words, [1], 3.5, 0.7) == []
+
+
+def test_a_pause_with_sound_in_it_is_not_shortened():
+    # Whisper's words say 2 s of silence, but the audio has speech in the middle: speech the
+    # transcript missed must not be cut.
+    words = [w("a", 0.0, 0.5), w("b", 2.5, 3.0)]
+    loud = levels((0.5, 1), (0.6, 0), (0.6, 1), (0.8, 0), (0.5, 1))
+    quiet = levels((0.5, 1), (2.0, 0), (0.5, 1))
+    assert pause_cuts(words, [], 3.0, 0.7, loud) == []
+    assert pause_cuts(words, [], 3.0, 0.7, quiet) == [(0.85, 2.15)]
+
+
+def test_final_cuts_merge_deletions_and_pauses():
+    words = [w("a", 0.0, 0.5), w("b", 2.5, 3.0), w("um", 3.1, 3.3), w("c", 3.4, 3.9)]
+    project = {"words": words, "deleted": [2], "duration": 3.9, "max_pause": 0.7}
+    assert final_cuts(project) == [(0.85, 2.15), (3.05, 3.35)]

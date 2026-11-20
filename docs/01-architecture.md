@@ -75,6 +75,19 @@ the run. `PAD` (50 ms) of that silence is left next to each surviving neighbour,
 never reaches into a deleted word: in tight speech the cut starts or ends exactly at the deleted
 word's timestamp. A run at the start or end of the file cuts to the file edge.
 
+## Shortening pauses
+
+With a pause cap set (`project["max_pause"]`, from the editor's menu or `--max-pause`),
+`pause_cuts` adds a cut in the middle of every gap between two neighbouring kept words longer than
+the cap, keeping half the cap on each side; the start and end of the file keep half too. Gaps next
+to a deleted word are left alone, since the deletion's cut already takes that silence.
+
+Word timestamps aren't trusted for this. A pause cut is made only if every 10 ms frame in it is
+quiet by the same measure snapping uses. On the 59-minute test episode, timestamps showed 145 s of
+gaps over 1 s and 22 s were quiet: the others held speech the transcript had skipped and the outro
+music. Pause cuts are added after snapping (they're already in silence) and merged with the rest,
+so preview, export and subtitles all see them.
+
 ## Snapping to pauses
 
 Whisper's word timestamps are approximate. On the test clip they were up to ~220 ms off, enough

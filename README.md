@@ -46,7 +46,16 @@ Requires Python 3.11–3.13, [uv](https://docs.astral.sh/uv/) and ffmpeg 7 or ne
 uv tool install git+https://github.com/Dhruv-Sharma29/talkcut
 talkcut episode.mp3                                          # opens the editor in your browser
 talkcut episode.mp3 --remove-fillers -o clean.mp3            # no editor: cut um/uh/hmm and export
+talkcut episode.mp3 --max-pause 700 -o tight.mp3             # no editor: cap pauses at 0.7 s
 ```
+
+**Shortening pauses** (the editor's *Pauses* menu, or `--max-pause`) cuts every silence between
+two kept words down to the cap, half kept on each side. A pause is only shortened if the audio
+there is quiet all the way through. On the full 59-minute test episode, word timestamps alone
+showed 145 s of pauses over 1 s; only 22 s of that was actually quiet. Most of the rest was speech
+Whisper had skipped (a transcript made before the repair pass below) and the outro music, which
+shortening by timestamps would have deleted. The cost: a pause with any brief sound in it, like a
+breath, isn't shortened at all.
 
 Every export also writes subtitles (`clean.srt`) and a plain transcript (`clean.txt`) that match
 the edited file: deleted words are left out and every time after a cut moves earlier. On the
@@ -62,7 +71,7 @@ uv sync
 uv run talkcut episode.mp3                                   # opens the editor in your browser
 uv run talkcut episode.mp3 --remove-fillers -o clean.mp3     # no editor: cut um/uh/hmm and export
 uv run talkcut episode.mp3 --model small                     # slower, more accurate transcript
-uv run pytest                                                # 26 tests: cut planning, snapping, render, video, subtitles, server, gap repair
+uv run pytest                                                # 31 tests: cut planning, pauses, snapping, render, video, subtitles, server, gap repair
 uv run python bench/real_clip.py episode.mp3 --start 600     # filler count and cut damage on a real clip
 uv run python bench/stability.py episode.mp3 --start 600     # which fillers survive inaudible changes
 uv run --with "ctranslate2>=4.9" python bench/device.py episode.mp3 --start 600  # CPU vs Apple GPU

@@ -57,6 +57,51 @@ def frame_levels(samples, sr=16000):
     return np.sqrt((samples[: n * hop].reshape(n, hop) ** 2).mean(axis=1))
 
 
+def quiet_frames(levels):
+    """Which 10 ms frames are quiet: below 5% of the 95th-percentile level."""
+    import numpy as np
+
+    # ponytail: "quiet" is relative to the loud end of the file. Fine for clean podcast audio;
+    # noisy rooms need a noise-floor estimate instead (M3).
+    return levels < 0.05 * np.percentile(levels, 95)
+
+
+def pause_cuts(words, deleted, duration, max_pause, levels=None):
+    """Cuts that shorten every pause between two kept words to `max_pause` seconds, leaving
+    half on each side. The start and end of the file keep half too.
+
+    Only gaps between neighbouring words that are both kept: a gap next to a deleted word is
+    already cut with it. With `levels`, a pause is shortened only if the audio there is quiet
+    throughout, so speech Whisper left out of the transcript is never cut.
+    """
+    deleted, half = set(deleted), max_pause / 2
+    quiet = quiet_frames(levels) if levels is not None and len(levels) else None
+    gaps = [(-half, words[0]["start"])] if words and 0 not in deleted else []
+    gaps += [(a["end"], b["start"]) for i, (a, b) in enumerate(zip(words, words[1:]))
+             if i not in deleted and i + 1 not in deleted]
+    if words and len(words) - 1 not in deleted:
+        gaps.append((words[-1]["end"], duration + half))
+    out = []
+    for a, b in gaps:
+        a, b = max(a + half, 0.0), min(b - half, duration)
+        if b - a < FRAME:
+            continue
+        if quiet is not None and not quiet[round(a / FRAME) : round(b / FRAME)].all():
+            continue
+        out.append((round(a, 3), round(b, 3)))
+    return out
+
+
+def merge(cuts):
+    out = []
+    for a, b in sorted(cuts):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
 def snap_to_silence(cuts, levels, words=(), pad=PAD, min_pause=0.04, max_shift=0.3,
                     tolerance=0.1):
     """Move cut edges that land in sound to the nearest pause in the audio.
@@ -76,9 +121,7 @@ def snap_to_silence(cuts, levels, words=(), pad=PAD, min_pause=0.04, max_shift=0
     if not n:
         return cuts
     mids = [(x["start"] + x["end"]) / 2 for x in words]
-    # ponytail: "quiet" is relative to the loud end of the file. Fine for clean podcast audio;
-    # noisy rooms need a noise-floor estimate instead (M3).
-    quiet = levels < 0.05 * np.percentile(levels, 95)
+    quiet = quiet_frames(levels)
     run, lim = round(min_pause / FRAME), round(max_shift / FRAME)
 
     def is_pause(k):  # frames k .. k+run-1 are all quiet
@@ -115,7 +158,11 @@ def final_cuts(project, levels=None):
     """The cuts preview and export both use: planned from words, snapped to pauses."""
     words = project["words"]
     cuts = plan_cuts(words, project["deleted"], project["duration"])
-    return snap_to_silence(cuts, levels, words) if levels is not None else cuts
+    cuts = snap_to_silence(cuts, levels, words) if levels is not None else cuts
+    if project.get("max_pause"):  # already in silence: nothing to snap
+        cuts = merge(cuts + pause_cuts(words, project["deleted"], project["duration"],
+                                       project["max_pause"], levels))
+    return cuts
 
 
 def keep_ranges(cuts, duration):

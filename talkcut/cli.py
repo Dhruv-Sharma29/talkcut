@@ -20,6 +20,9 @@ def main(argv=None):
                     help="Whisper model: tiny, base, small, medium, large-v3 (default: base)")
     ap.add_argument("--remove-fillers", action="store_true",
                     help="delete um/uh/etc. and export, without opening the editor")
+    ap.add_argument("--max-pause", type=int, metavar="MS",
+                    help="shorten pauses longer than MS milliseconds (e.g. 700) and export, "
+                         "without opening the editor")
     ap.add_argument("-o", "--out", help="output file (default: <name>.edited.<ext>)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true", help="don't open the editor page")
@@ -34,7 +37,9 @@ def main(argv=None):
         print(f"using saved transcript {os.path.basename(project_path(media))} "
               "(delete it to transcribe again)", file=sys.stderr)
 
-    if not args.remove_fillers:
+    if args.max_pause is not None and not 200 <= args.max_pause <= 10000:
+        ap.error("--max-pause must be between 200 and 10000 ms")
+    if not (args.remove_fillers or args.max_pause):
         from .server import serve
 
         try:
@@ -45,12 +50,17 @@ def main(argv=None):
 
     project = load_or_transcribe(media, args.model, on_progress=show_progress)
     print(file=sys.stderr)
-    fillers = edit.find_fillers(project["words"])
+    fillers = edit.find_fillers(project["words"]) if args.remove_fillers else []
     project["deleted"] = sorted(set(project["deleted"]) | set(fillers))
+    if args.max_pause:
+        project["max_pause"] = args.max_pause / 1000
     save(project, project_path(media))
     dst = args.out or edit.edited_path(media)
     length = edit.export(project, media, dst, edit.frame_levels(load_audio(media)))
-    print(f"removed {len(fillers)} fillers: {project['duration']:.1f}s -> {length:.1f}s, "
+    done = [f"removed {len(fillers)} fillers"] if args.remove_fillers else []
+    if args.max_pause:
+        done.append(f"pauses capped at {args.max_pause} ms")
+    print(f"{', '.join(done)}: {project['duration']:.1f}s -> {length:.1f}s, "
           f"wrote {dst} and its .srt and .txt")
 
 

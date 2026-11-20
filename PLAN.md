@@ -66,7 +66,9 @@ talkcut/
 - [ ] Decide on two-pass union detection, once the labelled clip says whether the extra spots
       are real.
 - [ ] Listening test: fades vs crossfades at joints.
-- [ ] Optional pause shortening (cap silences at N ms).
+- [x] Optional pause shortening (cap silences at N ms) (#6). *Only where the audio is quiet: on
+      the hour, timestamps showed 145 s of pauses over 1 s and 22 s of it was silent. 5-min
+      excerpt at 0.7 s: 2.7 s shorter.*
 
 ### M4 — Video and hand-off
 - [x] Cut video with the same plan. *Cut points snap to frames: without it every piece rounded

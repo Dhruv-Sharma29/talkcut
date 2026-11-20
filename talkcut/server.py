@@ -3,7 +3,8 @@
 GET  /              the editor
 GET  /media         the source file, with HTTP range support so the browser can seek
 GET  /api/project   {"status": "transcribing", "progress"} | {"status": "ready", "project", "cuts"}
-POST /api/edits     {"deleted": [word indices]} -> saved immediately; returns the new cuts
+POST /api/edits     {"deleted": [word indices], "max_pause": seconds or null (optional)}
+                    -> saved immediately; returns the new cuts
 POST /api/export    renders to <name>.edited.<ext> next to the source, plus .srt and .txt
 """
 
@@ -106,13 +107,21 @@ def make_handler(state):
             if state.project is None:
                 return self.send_json({"error": "still transcribing"}, 409)
             if self.path == "/api/edits":
-                deleted = self.read_json().get("deleted")
+                body = self.read_json()
+                deleted = body.get("deleted")
                 n = len(state.project["words"])
                 if not isinstance(deleted, list) or not all(
                     isinstance(i, int) and 0 <= i < n for i in deleted
                 ):
                     return self.send_json({"error": "deleted must be a list of word indices"}, 400)
+                pause = body.get("max_pause", state.project.get("max_pause"))
+                if pause is not None and not (
+                    isinstance(pause, (int, float)) and not isinstance(pause, bool)
+                    and 0.2 <= pause <= 10
+                ):
+                    return self.send_json({"error": "max_pause must be 0.2-10 seconds or null"}, 400)
                 with state.lock:
+                    state.project["max_pause"] = pause
                     state.project["deleted"] = sorted(set(deleted))
                     save(state.project, project_path(state.media))
                     self.send_json({"cuts": state.cuts()})

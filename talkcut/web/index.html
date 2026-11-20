@@ -28,6 +28,8 @@
   video { width: 100%; max-width: 48rem; display: block; margin: 10px auto 0; height: 36px;
           background: transparent; }
   video.picture { height: auto; max-height: 30vh; background: #000; }
+  select { font: inherit; font-size: .9rem; padding: 5px 6px; border-radius: 6px;
+           border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
   button { font: inherit; font-size: .9rem; padding: 6px 12px; border-radius: 6px;
            border: 1px solid var(--line); background: transparent; color: var(--fg);
            cursor: pointer; }
@@ -56,6 +58,12 @@
     <h1 id="name">talkcut</h1>
     <span class="stats" id="stats"></span>
     <span class="spacer"></span>
+    <select id="pauses" aria-label="Pause length" disabled>
+      <option value="">Pauses as recorded</option>
+      <option value="1">Pauses up to 1 s</option>
+      <option value="0.7">Pauses up to 0.7 s</option>
+      <option value="0.5">Pauses up to 0.5 s</option>
+    </select>
     <button id="fillers" disabled>Delete fillers</button>
     <button id="undo" disabled>Undo</button>
     <button id="export" class="primary" disabled>Export</button>
@@ -98,7 +106,12 @@ async function load() {
   document.title = `${r.project.media} · talkcut`;
   render();
   say(words.length ? "" : "No speech found in this file.");
-  for (const b of ["fillers", "export"]) $(b).disabled = false;
+  const pause = r.project.max_pause, sel = $("pauses");
+  if (pause && ![...sel.options].some((o) => +o.value === pause)) {
+    sel.add(new Option(`Pauses up to ${pause} s`, pause));  // set with --max-pause; keep it
+  }
+  sel.value = pause ?? "";
+  for (const b of ["fillers", "export", "pauses"]) $(b).disabled = false;
 }
 
 function render() {
@@ -128,7 +141,7 @@ async function setDeleted(next, record = true) {
   try {
     const r = await fetch("/api/edits", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ deleted: [...deleted] }),
+      body: JSON.stringify({ deleted: [...deleted], max_pause: +$("pauses").value || null }),
     });
     if (!r.ok) throw new Error((await r.json()).error);
     cuts = (await r.json()).cuts;
@@ -185,7 +198,7 @@ text.addEventListener("click", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("button, video")) return;
+  if (e.target.closest("button, video, select")) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); toggleSelection(); }
   else if (e.key === " ") { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); }
   else if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); undo(); }
@@ -195,6 +208,7 @@ function undo() {
   if (history.length) setDeleted(new Set(history.pop()), false);
 }
 $("undo").onclick = undo;
+$("pauses").onchange = () => setDeleted(deleted, false);
 
 $("fillers").onclick = () => {
   const next = new Set([...deleted, ...fillers]);

@@ -60,3 +60,19 @@ def test_requests_another_site_could_forge_are_refused(server):
     assert request(port, "POST", "/api/edits", body=EDIT, Content_Type="text/plain") == 415
     assert request(port, "POST", "/api/export", body="{}", Content_Type="text/plain") == 415
     assert state.project["deleted"] == []
+
+
+def test_pause_cap_is_saved_and_validated(server):
+    port, state = server
+    ok = json.dumps({"deleted": [], "max_pause": 0.7})
+    assert request(port, "POST", "/api/edits", body=ok, **JSON) == 200
+    assert state.project["max_pause"] == 0.7
+    # An edit that doesn't mention it keeps it; null turns it off.
+    assert request(port, "POST", "/api/edits", body=EDIT, **JSON) == 200
+    assert state.project["max_pause"] == 0.7
+    off = json.dumps({"deleted": [], "max_pause": None})
+    assert request(port, "POST", "/api/edits", body=off, **JSON) == 200
+    assert state.project["max_pause"] is None
+    for bad in (0, 0.1, 99, "1", True):
+        body = json.dumps({"deleted": [], "max_pause": bad})
+        assert request(port, "POST", "/api/edits", body=body, **JSON) == 400
