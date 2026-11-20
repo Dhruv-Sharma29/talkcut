@@ -47,7 +47,14 @@ uv tool install git+https://github.com/Dhruv-Sharma29/talkcut
 talkcut episode.mp3                                          # opens the editor in your browser
 talkcut episode.mp3 --remove-fillers -o clean.mp3            # no editor: cut um/uh/hmm and export
 talkcut episode.mp3 --max-pause 700 -o tight.mp3             # no editor: cap pauses at 0.7 s
+talkcut interview.mov --remove-fillers --edl cuts.edl        # edit list for Resolve/Premiere, no render
 ```
+
+`--edl` writes the cuts as a CMX 3600 edit list instead of rendering, so the edit can be finished
+in a video editor. On its own (`talkcut file --edl cuts.edl`) it exports the edits made in the
+editor. Times are in frames (the video's rate, or 30 fps for audio) counted from the file's own
+start timecode, so a cut can sit up to half a frame from where talkcut would render it.
+Drop-frame timecode isn't handled, and import has not been checked in an editor yet **[verify]**.
 
 **Shortening pauses** (the editor's *Pauses* menu, or `--max-pause`) cuts every silence between
 two kept words down to the cap, half kept on each side. A pause is only shortened if the audio
@@ -71,7 +78,7 @@ uv sync
 uv run talkcut episode.mp3                                   # opens the editor in your browser
 uv run talkcut episode.mp3 --remove-fillers -o clean.mp3     # no editor: cut um/uh/hmm and export
 uv run talkcut episode.mp3 --model small                     # slower, more accurate transcript
-uv run pytest                                                # 31 tests: cut planning, pauses, snapping, render, video, subtitles, server, gap repair
+uv run pytest                                                # 33 tests: cut planning, pauses, snapping, render, video, subtitles, edit list, server, gap repair
 uv run python bench/real_clip.py episode.mp3 --start 600     # filler count and cut damage on a real clip
 uv run python bench/stability.py episode.mp3 --start 600     # which fillers survive inaudible changes
 uv run --with "ctranslate2>=4.9" python bench/device.py episode.mp3 --start 600  # CPU vs Apple GPU

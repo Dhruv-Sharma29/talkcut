@@ -243,6 +243,53 @@ def srt(lines):
     )
 
 
+def start_timecode(path):
+    """The timecode a camera stamped on the file's first frame ("01:00:00:00"), or None.
+    An edit list's source times have to count from it or the editor can't link the clip."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format_tags=timecode:stream_tags=timecode",
+         "-of", "csv=p=0", path],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    return next((t for t in out if t), None)
+
+
+def edl(keep, clip, fps=None, start="00:00:00:00"):
+    """A CMX 3600 edit list that plays the `keep` ranges of `clip` back to back from 01:00:00:00.
+
+    Times are in frames: the video's rate, or 30 per second for audio, so a cut can be up to
+    half a frame (17 ms at 30 fps) from where talkcut renders it. `start` is the source's own
+    start timecode. ponytail: non-drop-frame only; a drop-frame source (29.97 fps with ";" in
+    its timecode) would need drop-frame counting.
+    """
+    rate = fps or 30
+    nominal = round(rate)
+
+    def tc(frames):
+        f = frames % nominal
+        s = frames // nominal
+        return f"{s // 3600:02}:{s // 60 % 60:02}:{s % 60:02}:{f:02}"
+
+    h, m, sec, f = (int(x) for x in re.split(r"[:;.]", start))
+    offset = ((h * 60 + m) * 60 + sec) * nominal + f
+    track = "AA/V" if fps else "AA"
+    lines = [f"TITLE: {os.path.splitext(os.path.basename(clip))[0]}", "FCM: NON-DROP FRAME", ""]
+    rec, n = 3600 * nominal, 0
+    for a, b in keep:
+        fa, fb = round(a * rate), round(b * rate)
+        if fb <= fa:
+            continue
+        n += 1
+        lines += [
+            f"{n:03}  AX       {track:<5} C        {tc(offset + fa)} {tc(offset + fb)} "
+            f"{tc(rec)} {tc(rec + fb - fa)}",
+            f"* FROM CLIP NAME: {os.path.basename(clip)}",
+            "",
+        ]
+        rec += fb - fa
+    return "\n".join(lines)
+
+
 def probe_duration(path):
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],

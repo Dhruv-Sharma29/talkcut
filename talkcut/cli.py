@@ -23,6 +23,9 @@ def main(argv=None):
     ap.add_argument("--max-pause", type=int, metavar="MS",
                     help="shorten pauses longer than MS milliseconds (e.g. 700) and export, "
                          "without opening the editor")
+    ap.add_argument("--edl", metavar="FILE",
+                    help="write the cuts as a CMX 3600 edit list for Resolve, Premiere etc. "
+                         "instead of rendering")
     ap.add_argument("-o", "--out", help="output file (default: <name>.edited.<ext>)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true", help="don't open the editor page")
@@ -39,7 +42,7 @@ def main(argv=None):
 
     if args.max_pause is not None and not 200 <= args.max_pause <= 10000:
         ap.error("--max-pause must be between 200 and 10000 ms")
-    if not (args.remove_fillers or args.max_pause):
+    if not (args.remove_fillers or args.max_pause or args.edl):
         from .server import serve
 
         try:
@@ -55,13 +58,22 @@ def main(argv=None):
     if args.max_pause:
         project["max_pause"] = args.max_pause / 1000
     save(project, project_path(media))
-    dst = args.out or edit.edited_path(media)
-    length = edit.export(project, media, dst, edit.frame_levels(load_audio(media)))
     done = [f"removed {len(fillers)} fillers"] if args.remove_fillers else []
     if args.max_pause:
         done.append(f"pauses capped at {args.max_pause} ms")
-    print(f"{', '.join(done)}: {project['duration']:.1f}s -> {length:.1f}s, "
-          f"wrote {dst} and its .srt and .txt")
+    levels = edit.frame_levels(load_audio(media))
+
+    if args.edl:
+        keep = edit.keep_ranges(edit.final_cuts(project, levels), project["duration"])
+        with open(args.edl, "w", encoding="utf-8") as f:
+            f.write(edit.edl(keep, media, edit.video_fps(media),
+                             edit.start_timecode(media) or "00:00:00:00"))
+        length, wrote = sum(b - a for a, b in keep), f"{args.edl} ({len(keep)} events)"
+    else:
+        dst = args.out or edit.edited_path(media)
+        length = edit.export(project, media, dst, levels)
+        wrote = f"{dst} and its .srt and .txt"
+    print(f"{', '.join(done + [''])}{project['duration']:.1f}s -> {length:.1f}s, wrote {wrote}")
 
 
 if __name__ == "__main__":

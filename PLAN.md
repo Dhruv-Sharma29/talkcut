@@ -74,7 +74,8 @@ talkcut/
 - [x] Cut video with the same plan. *Cut points snap to frames: without it every piece rounded
       up to whole frames and 110 cuts made a test video 3.3 s too long. The editor shows the
       picture.*
-- [ ] Export an edit list (EDL or FCPXML) instead of rendering.
+- [ ] Export an edit list (EDL or FCPXML) instead of rendering. *CMX 3600 EDL written with
+      `--edl` (#5); not yet checked by importing into an editor. FCPXML not started.*
 - [x] Subtitles (.srt) and a plain transcript (.txt) with every export, timed to the edited file
       (#12). *99 of 100 cues within Whisper's timestamp error on the 5-min excerpt.*
 - [x] Install with one command: `uv tool install git+https://github.com/Dhruv-Sharma29/talkcut`

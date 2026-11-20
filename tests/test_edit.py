@@ -6,7 +6,7 @@ import pytest
 import numpy as np
 
 from talkcut.edit import (
-    bit_rate, cues, export, final_cuts, find_fillers, keep_ranges, pause_cuts, plan_cuts, probe_duration, render, shifted, snap_to_silence, srt,
+    bit_rate, cues, edl, export, final_cuts, find_fillers, keep_ranges, pause_cuts, plan_cuts, probe_duration, render, shifted, snap_to_silence, srt,
     video_fps,
 )
 
@@ -212,3 +212,20 @@ def test_final_cuts_merge_deletions_and_pauses():
     words = [w("a", 0.0, 0.5), w("b", 2.5, 3.0), w("um", 3.1, 3.3), w("c", 3.4, 3.9)]
     project = {"words": words, "deleted": [2], "duration": 3.9, "max_pause": 0.7}
     assert final_cuts(project) == [(0.85, 2.15), (3.05, 3.35)]
+
+
+def test_edit_list_plays_the_kept_ranges_back_to_back():
+    text = edl([(0.0, 1.5), (2.0, 2.5), (3.0, 3.01)], "/x/talk.mp3")
+    events = [line.split() for line in text.splitlines() if line[:3].isdigit()]
+    assert len(events) == 2  # 10 ms is less than a frame: dropped
+    (n1, reel, track, kind, *t1), (n2, _, _, _, *t2) = events
+    assert (n1, reel, track, kind) == ("001", "AX", "AA", "C")
+    assert t1 == ["00:00:00:00", "00:00:01:15", "01:00:00:00", "01:00:01:15"]
+    assert t2 == ["00:00:02:00", "00:00:02:15", "01:00:01:15", "01:00:02:00"]
+    assert "* FROM CLIP NAME: talk.mp3" in text
+
+
+def test_edit_list_counts_from_the_camera_timecode():
+    text = edl([(1.0, 2.0)], "clip.mov", fps=25, start="10:00:00:00")
+    event = next(line for line in text.splitlines() if line.startswith("001"))
+    assert event.split()[2:6] == ["AA/V", "C", "10:00:01:00", "10:00:02:00"]
