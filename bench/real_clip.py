@@ -40,14 +40,9 @@ def neighbours(words, deleted, cuts):
     return out
 
 
-def shifted(t, cuts):
-    """Where time t of the source lands in the export."""
-    return t - sum(min(b, t) - a for a, b in cuts if a < t)
-
-
 def survived(words, cuts, again):
     return sum(
-        any(norm(x["text"]) == norm(w["text"]) and abs(x["start"] - shifted(w["start"], cuts)) < 0.75
+        any(norm(x["text"]) == norm(w["text"]) and abs(x["start"] - edit.shifted(w["start"], cuts)) < 0.75
             for x in again)
         for w in words
     )

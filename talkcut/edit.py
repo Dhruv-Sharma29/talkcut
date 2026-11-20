@@ -136,10 +136,64 @@ def edited_path(media):
 
 
 def export(project, media, dst, levels=None):
-    """Render a project's edits. Returns the length of the result in seconds."""
-    keep = keep_ranges(final_cuts(project, levels), project["duration"])
+    """Render a project's edits, with subtitles (.srt) and a plain transcript (.txt) next to
+    it that match the result. Returns the length of the result in seconds."""
+    cuts = final_cuts(project, levels)
+    keep = keep_ranges(cuts, project["duration"])
     render(media, dst, keep)
+    lines = cues(project["words"], project["deleted"], cuts)
+    base = os.path.splitext(dst)[0]
+    with open(base + ".srt", "w", encoding="utf-8") as f:
+        f.write(srt(lines))
+    with open(base + ".txt", "w", encoding="utf-8") as f:
+        f.write("".join(text + "\n" for _, _, text in lines))
     return sum(b - a for a, b in keep)
+
+
+def shifted(t, cuts):
+    """Where time t of the source lands in the edited file."""
+    return t - sum(min(b, t) - a for a, b in cuts if a < t)
+
+
+def cues(words, deleted, cuts, max_chars=84, max_secs=7.0, max_gap=1.0):
+    """Surviving words grouped into subtitles, as (start, end, text) in the edited file's time.
+
+    A cue ends at the end of a sentence, before it would pass two 42-character lines or 7 s,
+    and at a pause longer than `max_gap`, so a subtitle doesn't stay up through silence.
+    """
+    deleted = set(deleted)
+    out, cur = [], []
+
+    def close():
+        if cur:
+            text = " ".join(w["text"].strip() for w in cur)
+            out.append((shifted(cur[0]["start"], cuts), shifted(cur[-1]["end"], cuts), text))
+            cur.clear()
+
+    for i, w in enumerate(words):
+        if i in deleted:
+            continue
+        if cur:
+            length = sum(len(x["text"].strip()) + 1 for x in cur) + len(w["text"].strip())
+            gap = shifted(w["start"], cuts) - shifted(cur[-1]["end"], cuts)
+            span = shifted(w["end"], cuts) - shifted(cur[0]["start"], cuts)
+            if length > max_chars or span > max_secs or gap > max_gap:
+                close()
+        cur.append(w)
+        if w["text"].strip().rstrip("\"')").endswith((".", "?", "!")):
+            close()
+    close()
+    return out
+
+
+def srt(lines):
+    def stamp(t):
+        ms = round(t * 1000)
+        return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
+
+    return "\n".join(
+        f"{k}\n{stamp(a)} --> {stamp(b)}\n{text}\n" for k, (a, b, text) in enumerate(lines, 1)
+    )
 
 
 def probe_duration(path):

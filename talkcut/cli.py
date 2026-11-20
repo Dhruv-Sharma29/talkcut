@@ -51,7 +51,7 @@ def main(argv=None):
     dst = args.out or edit.edited_path(media)
     length = edit.export(project, media, dst, edit.frame_levels(load_audio(media)))
     print(f"removed {len(fillers)} fillers: {project['duration']:.1f}s -> {length:.1f}s, "
-          f"wrote {dst}")
+          f"wrote {dst} and its .srt and .txt")
 
 
 if __name__ == "__main__":

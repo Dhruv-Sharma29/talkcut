@@ -73,5 +73,7 @@ talkcut/
       up to whole frames and 110 cuts made a test video 3.3 s too long. The editor shows the
       picture.*
 - [ ] Export an edit list (EDL or FCPXML) instead of rendering.
+- [x] Subtitles (.srt) and a plain transcript (.txt) with every export, timed to the edited file
+      (#12). *99 of 100 cues within Whisper's timestamp error on the 5-min excerpt.*
 - [x] Install with one command: `uv tool install git+https://github.com/Dhruv-Sharma29/talkcut`
       (checked from a clean tool dir). PyPI and Homebrew later.

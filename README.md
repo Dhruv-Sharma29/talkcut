@@ -12,7 +12,7 @@ same points. Nothing is uploaded, and the source file is never modified.
 selected and deleted, then every um and uh, and playback jumps over the cuts.*
 
 > **Status:** milestone 1 of 4 (core loop) done, and checked on one real 59-minute podcast. Audio
-> only. Filler detection and cut quality are measured below but not yet good enough to trust
+> and video. Filler detection and cut quality are measured below but not yet good enough to trust
 > blindly; see [PLAN.md](PLAN.md).
 
 ## How it works
@@ -30,7 +30,7 @@ flowchart LR
     LV --> SN
     SN --> PV[Preview skips cuts]
     SN --> R[ffmpeg render<br/>10 ms fades at joints]
-    R --> O[file.edited.ext]
+    R --> O[file.edited.ext<br/>+ .srt and .txt]
 ```
 
 Every cut decision is made in one place (`talkcut/edit.py`). The page only sends which words are
@@ -48,6 +48,13 @@ talkcut episode.mp3                                          # opens the editor 
 talkcut episode.mp3 --remove-fillers -o clean.mp3            # no editor: cut um/uh/hmm and export
 ```
 
+Every export also writes subtitles (`clean.srt`) and a plain transcript (`clean.txt`) that match
+the edited file: deleted words are left out and every time after a cut moves earlier. On the
+5-minute test excerpt with fillers removed, re-transcribing the export put 99 of 100 subtitles
+within Whisper's own timestamp error of where they're heard (median 20 ms, 90% within 250 ms).
+The worst was 1.8 s off, where the source transcript itself had skipped a clause and given the
+next word the wrong time.
+
 From a clone, for development:
 
 ```bash
@@ -55,7 +62,7 @@ uv sync
 uv run talkcut episode.mp3                                   # opens the editor in your browser
 uv run talkcut episode.mp3 --remove-fillers -o clean.mp3     # no editor: cut um/uh/hmm and export
 uv run talkcut episode.mp3 --model small                     # slower, more accurate transcript
-uv run pytest                                                # 22 tests: cut planning, snapping, render, video, server, gap repair
+uv run pytest                                                # 26 tests: cut planning, snapping, render, video, subtitles, server, gap repair
 uv run python bench/real_clip.py episode.mp3 --start 600     # filler count and cut damage on a real clip
 uv run python bench/stability.py episode.mp3 --start 600     # which fillers survive inaudible changes
 uv run --with "ctranslate2>=4.9" python bench/device.py episode.mp3 --start 600  # CPU vs Apple GPU

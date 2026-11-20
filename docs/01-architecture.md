@@ -126,6 +126,15 @@ whatever the source was. Audio is capped at 320 kb/s, the mp3 maximum, so a wav 
 works. Containers that don't record a bit rate (mkv and webm often don't) still get ffmpeg's
 defaults.
 
+## Subtitles
+
+`export` writes `<output>.srt` and `<output>.txt` from the same cuts it renders. A surviving
+word's time moves earlier by the length of every cut before it (`edit.shifted`); a time inside a
+cut lands on the joint. `cues` groups words into subtitles, ending one at a sentence end, before
+two 42-character lines or 7 s, and at a pause over 1 s so text doesn't stay up through silence.
+The .txt is the same cues, one per line. Their accuracy is Whisper's: a word with a wrong
+timestamp in the transcript gets a wrong subtitle time.
+
 ## Preview
 
 The browser plays the original file and jumps over cuts. A `requestAnimationFrame` loop checks the

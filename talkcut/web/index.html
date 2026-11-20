@@ -210,7 +210,7 @@ $("export").onclick = async () => {
       method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
     })).json();
     if (r.error) throw new Error(r.error);
-    say(`Saved ${fmt(r.duration)} to ${r.path}`);
+    say(`Saved ${fmt(r.duration)} to ${r.path}, with matching .srt subtitles and .txt transcript`);
   } catch (e) {
     say(`Export failed: ${e.message}`, true);
   }

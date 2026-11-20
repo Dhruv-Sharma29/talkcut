@@ -6,7 +6,7 @@ import pytest
 import numpy as np
 
 from talkcut.edit import (
-    bit_rate, find_fillers, keep_ranges, plan_cuts, probe_duration, render, snap_to_silence,
+    bit_rate, cues, export, find_fillers, keep_ranges, plan_cuts, probe_duration, render, shifted, snap_to_silence, srt,
     video_fps,
 )
 
@@ -146,3 +146,41 @@ def test_export_keeps_the_source_bit_rate(tmp_path):
     )
     render(str(src), str(dst), [(0.0, 1.0), (2.0, 3.0)])
     assert bit_rate(str(dst), "a") == 256_000
+
+
+def test_subtitles_leave_out_deleted_words_and_shift_past_cuts():
+    words = [w("Hello", 0.0, 0.5), w("um,", 1.0, 1.4), w("world.", 2.0, 2.5), w("Next", 2.6, 3.0)]
+    cuts = [(0.55, 1.95)]  # "um," and the silence around it
+    lines = cues(words, [1], cuts)
+    assert [text for _, _, text in lines] == ["Hello world.", "Next"]
+    (a1, b1, _), (a2, b2, _) = lines
+    assert (a1, b1) == (0.0, pytest.approx(1.1))  # "world." ends at 2.5 - 1.4
+    assert a2 == pytest.approx(1.2)
+    assert shifted(1.0, cuts) == pytest.approx(0.55)  # inside a cut: lands on the joint
+
+
+def test_subtitles_break_at_long_pauses_and_length():
+    words = [w("one", 0.0, 0.3), w("two", 3.0, 3.3)] + [w("word", 4 + k * 0.1, 4.05 + k * 0.1) for k in range(30)]
+    lines = cues(words, [], [])
+    assert lines[0][2] == "one"  # 2.7 s of silence ends the cue
+    assert all(len(text) <= 84 for _, _, text in lines)
+
+
+def test_srt_format():
+    assert srt([(0.0, 1.5, "Hi."), (3723.004, 3724.0, "Bye.")]) == (
+        "1\n00:00:00,000 --> 00:00:01,500\nHi.\n\n"
+        "2\n01:02:03,004 --> 01:02:04,000\nBye.\n"
+    )
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_export_writes_matching_subtitles_and_transcript(tmp_path):
+    src = tmp_path / "talk.wav"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=3", str(src)], check=True
+    )
+    project = {"duration": 3.0, "deleted": [1],
+               "words": [w("So,", 0.0, 0.4), w("uh,", 1.0, 1.3), w("hi.", 2.0, 2.4)]}
+    export(project, str(src), str(tmp_path / "talk.edited.wav"))
+    assert (tmp_path / "talk.edited.txt").read_text() == "So, hi.\n"
+    assert "So, hi." in (tmp_path / "talk.edited.srt").read_text()

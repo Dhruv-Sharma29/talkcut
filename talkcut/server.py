@@ -4,7 +4,7 @@ GET  /              the editor
 GET  /media         the source file, with HTTP range support so the browser can seek
 GET  /api/project   {"status": "transcribing", "progress"} | {"status": "ready", "project", "cuts"}
 POST /api/edits     {"deleted": [word indices]} -> saved immediately; returns the new cuts
-POST /api/export    renders to <name>.edited.<ext> next to the source
+POST /api/export    renders to <name>.edited.<ext> next to the source, plus .srt and .txt
 """
 
 import json
