@@ -6,7 +6,7 @@ import pytest
 import numpy as np
 
 from talkcut.edit import (
-    bit_rate, cues, edl, export, final_cuts, find_fillers, keep_ranges, pause_cuts, plan_cuts, probe_duration, render, shifted, snap_to_silence, srt,
+    bit_rate, cues, edl, export, final_cuts, find_fillers, keep_ranges, parse_edl, pause_cuts, plan_cuts, probe_duration, render, shifted, snap_to_silence, srt,
     video_fps,
 )
 
@@ -229,3 +229,33 @@ def test_edit_list_counts_from_the_camera_timecode():
     text = edl([(1.0, 2.0)], "clip.mov", fps=25, start="10:00:00:00")
     event = next(line for line in text.splitlines() if line.startswith("001"))
     assert event.split()[2:6] == ["AA/V", "C", "10:00:01:00", "10:00:02:00"]
+
+
+def test_edit_list_round_trips_to_the_kept_ranges():
+    keep = [(0.0, 1.5), (2.0, 2.5), (3.0, 3.01)]
+    events = parse_edl(edl(keep, "/x/talk.mp3"))
+    # the 10 ms range is less than a frame and dropped, as in test_edit_list_plays_the_kept_ranges_back_to_back
+    assert [(e["src_in"], e["src_out"]) for e in events] == [(0, 45), (60, 75)]
+    assert [(e["rec_in"], e["rec_out"]) for e in events] == [(108000, 108045), (108045, 108060)]
+    assert [e["clip"] for e in events] == ["talk.mp3", "talk.mp3"]
+    assert [e["track"] for e in events] == ["AA", "AA"]
+
+
+def test_edit_list_round_trips_with_camera_timecode_and_video_track():
+    events = parse_edl(edl([(1.0, 2.0)], "clip.mov", fps=25, start="10:00:00:00"), fps=25)
+    assert len(events) == 1
+    event = events[0]
+    assert (event["src_in"], event["src_out"]) == (900025, 900050)  # 10 h + 1 s / 2 s at 25 fps
+    assert (event["rec_in"], event["rec_out"]) == (90000, 90025)  # record starts at 01:00:00:00
+    assert event["track"] == "AA/V" and event["clip"] == "clip.mov"
+
+
+def test_parse_edl_rejects_malformed_input():
+    with pytest.raises(ValueError):
+        parse_edl("001  AX       AA    C        00:00:00:00 00:00:01:15 01:00:00:00\n")
+    with pytest.raises(ValueError):
+        parse_edl("001  AX       AA    X        00:00:00:00 00:00:01:15 01:00:00:00 01:00:01:15\n")
+    with pytest.raises(ValueError):
+        parse_edl("001  AX       AA    C        00:00:00:99 00:00:01:15 01:00:00:00 01:00:01:15\n")
+    with pytest.raises(ValueError):
+        parse_edl("* FROM CLIP NAME: talk.mp3\n")

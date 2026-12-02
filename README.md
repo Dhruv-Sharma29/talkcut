@@ -54,7 +54,9 @@ talkcut interview.mov --remove-fillers --edl cuts.edl        # edit list for Res
 in a video editor. On its own (`talkcut file --edl cuts.edl`) it exports the edits made in the
 editor. Times are in frames (the video's rate, or 30 fps for audio) counted from the file's own
 start timecode, so a cut can sit up to half a frame from where talkcut would render it.
-Drop-frame timecode isn't handled, and import has not been checked in an editor yet **[verify]**.
+Drop-frame timecode isn't handled, and import into an editor has not been checked yet — what is
+verified is the list itself: `parse_edl` in `talkcut/edit.py` parses an emitted list back to exactly
+the kept ranges (`tests/test_edit.py`), so the cuts in the file are in the right places.
 
 **Shortening pauses** (the editor's *Pauses* menu, or `--max-pause`) cuts every silence between
 two kept words down to the cap, half kept on each side. A pause is only shortened if the audio

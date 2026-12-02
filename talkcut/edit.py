@@ -259,7 +259,7 @@ def edl(keep, clip, fps=None, start="00:00:00:00"):
 
     Times are in frames: the video's rate, or 30 per second for audio, so a cut can be up to
     half a frame (17 ms at 30 fps) from where talkcut renders it. `start` is the source's own
-    start timecode. ponytail: non-drop-frame only; a drop-frame source (29.97 fps with ";" in
+    start timecode. Caveat: non-drop-frame only; a drop-frame source (29.97 fps with ";" in
     its timecode) would need drop-frame counting.
     """
     rate = fps or 30
@@ -288,6 +288,50 @@ def edl(keep, clip, fps=None, start="00:00:00:00"):
         ]
         rec += fb - fa
     return "\n".join(lines)
+
+
+def parse_edl(text, fps=None):
+    """Parse a CMX 3600 edit list back into its events.
+
+    The inverse of :func:`edl`: each event is a dict with the reel, track, the
+    source in/out and record in/out as frame counts, and the clip name from
+    the ``* FROM CLIP NAME:`` comment line (``None`` when absent). Timecodes
+    are counted at ``fps`` (or 30 for audio), the same nominal rate :func:`edl`
+    writes. Raises :class:`ValueError` on a line that is not a well-formed
+    CMX 3600 event, so a malformed or hand-edited list fails loudly instead
+    of silently shifting the cuts.
+    """
+    nominal = round(fps or 30)
+
+    def frames(tc):
+        parts = re.split(r"[:;.]", tc)
+        if len(parts) != 4 or not all(p.isdigit() for p in parts):
+            raise ValueError(f"bad timecode: {tc!r}")
+        h, m, s, f = (int(p) for p in parts)
+        if m >= 60 or s >= 60 or f >= nominal:
+            raise ValueError(f"timecode out of range: {tc!r}")
+        return ((h * 60 + m) * 60 + s) * nominal + f
+
+    events = []
+    for line in text.splitlines():
+        if line.startswith("* FROM CLIP NAME:"):
+            if not events:
+                raise ValueError(f"clip comment with no preceding event: {line!r}")
+            events[-1]["clip"] = line.split(":", 1)[1].strip()
+            continue
+        if not line[:3].isdigit():
+            continue
+        fields = line.split()
+        if len(fields) != 8 or fields[3] != "C":
+            raise ValueError(f"malformed EDL event line: {line!r}")
+        n, reel, track, _kind, src_in, src_out, rec_in, rec_out = fields
+        events.append({
+            "number": int(n), "reel": reel, "track": track,
+            "src_in": frames(src_in), "src_out": frames(src_out),
+            "rec_in": frames(rec_in), "rec_out": frames(rec_out),
+            "clip": None,
+        })
+    return events
 
 
 def probe_duration(path):
